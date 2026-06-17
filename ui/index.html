@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Research Agent</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ── Theme ─────────────────────────────────────────────────────── */
+:root { color-scheme: dark; }
+[data-theme="dark"] {
+  --bg:#0d1117; --surface:#161b22; --surface2:#1e2530; --surface3:#252d38;
+  --border:#30363d; --text:#e6edf3; --muted:#8b949e; --muted2:#6e7681;
+  --accent:#58a6ff; --green:#3fb950; --amber:#d29922; --red:#f85149; --purple:#bc8cff;
+  --shadow: 0 4px 24px rgba(0,0,0,.4);
+}
+[data-theme="light"] {
+  --bg:#f6f8fa; --surface:#ffffff; --surface2:#f6f8fa; --surface3:#eaeef2;
+  --border:#d0d7de; --text:#1f2328; --muted:#57606a; --muted2:#8c959f;
+  --accent:#0969da; --green:#1a7f37; --amber:#9a6700; --red:#cf222e; --purple:#8250df;
+  --shadow: 0 4px 24px rgba(0,0,0,.08);
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; min-height:100vh; }
+
+/* ── Layout ─────────────────────────────────────────────────────── */
+header { border-bottom:1px solid var(--border); padding:12px 20px; display:flex; align-items:center; gap:10px; position:sticky; top:0; background:var(--bg); z-index:100; }
+header h1 { font-size:16px; font-weight:600; }
+.header-right { margin-left:auto; display:flex; align-items:center; gap:8px; }
+.app { display:grid; grid-template-columns:260px 1fr; min-height:calc(100vh - 49px); }
+
+/* ── Sidebar ─────────────────────────────────────────────────────── */
+.sidebar { border-right:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+.sidebar-section { padding:12px; border-bottom:1px solid var(--border); }
+.sidebar-title { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:8px; font-weight:600; }
+.session-item { padding:8px 10px; border-radius:6px; cursor:pointer; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.session-item:hover { background:var(--surface2); color:var(--text); }
+.session-item .session-score { font-size:10px; padding:1px 6px; border-radius:10px; background:var(--surface3); }
+.session-delete { opacity:0; font-size:11px; color:var(--red); cursor:pointer; }
+.session-item:hover .session-delete { opacity:1; }
+#sessions-list { overflow-y:auto; flex:1; }
+.no-sessions { padding:20px; text-align:center; font-size:12px; color:var(--muted2); }
+
+/* ── Main ─────────────────────────────────────────────────────── */
+.main { display:flex; flex-direction:column; overflow:hidden; }
+.tabs { display:flex; border-bottom:1px solid var(--border); background:var(--surface); }
+.tab { padding:10px 16px; font-size:13px; cursor:pointer; border-bottom:2px solid transparent; color:var(--muted); transition:all .15s; }
+.tab.active { color:var(--text); border-bottom-color:var(--accent); }
+.tab-panel { display:none; padding:16px; flex:1; overflow-y:auto; }
+.tab-panel.active { display:block; }
+
+/* ── Cards ─────────────────────────────────────────────────────── */
+.card { background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:14px; }
+.card-header { padding:10px 14px; border-bottom:1px solid var(--border); font-size:12px; font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center; }
+.card-body { padding:14px; }
+
+/* ── Inputs ─────────────────────────────────────────────────────── */
+textarea { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:13px; padding:10px; resize:vertical; min-height:70px; font-family:inherit; }
+textarea:focus { outline:none; border-color:var(--accent); }
+input[type=text] { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; padding:8px 10px; font-family:inherit; }
+input[type=text]:focus { outline:none; border-color:var(--accent); }
+select { background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:6px 10px; font-size:12px; }
+
+/* ── Buttons ─────────────────────────────────────────────────────── */
+button { border:none; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; transition:opacity .15s; padding:7px 14px; }
+button:hover { opacity:.85; } button:disabled { opacity:.4; cursor:not-allowed; }
+.btn-primary { background:var(--accent); color:#fff; }
+[data-theme="light"] .btn-primary { color:#fff; }
+.btn-ghost { background:var(--surface2); border:1px solid var(--border); color:var(--text); }
+.btn-success { background:var(--green); color:#fff; }
+.btn-sm { padding:4px 10px; font-size:11px; }
+.btn-icon { background:none; border:1px solid var(--border); color:var(--muted); padding:5px 8px; font-size:12px; }
+
+/* ── Pipeline ─────────────────────────────────────────────────────── */
+.pipeline { display:flex; align-items:center; padding:6px 0; }
+.stage { display:flex; flex-direction:column; align-items:center; gap:3px; flex:1; }
+.stage-dot { width:36px; height:36px; border-radius:50%; border:2px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:15px; background:var(--surface2); transition:all .3s; }
+.stage-label { font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+.stage-conn { height:2px; flex:1; background:var(--border); transition:background .3s; }
+.stage.active .stage-dot { border-color:var(--accent); box-shadow:0 0 0 3px rgba(88,166,255,.2); }
+.stage.done .stage-dot { border-color:var(--green); background:rgba(63,185,80,.12); }
+.stage.retry .stage-dot { border-color:var(--amber); animation:pulse .8s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+
+/* ── Thoughts feed ─────────────────────────────────────────────────────── */
+.thoughts { height:260px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; }
+.thought { font-size:11px; color:var(--muted); padding:5px 9px; background:var(--surface2); border-radius:5px; border-left:3px solid var(--border); animation:slideIn .2s ease; }
+@keyframes slideIn { from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)} }
+.thought.planner { border-color:var(--purple); }
+.thought.researcher { border-color:var(--accent); }
+.thought.critic { border-color:var(--amber); }
+.thought.writer { border-color:var(--green); }
+.thought.fact_checker { border-color:var(--red); }
+
+/* ── Score ring ─────────────────────────────────────────────────────── */
+.score-wrap { display:flex; align-items:center; gap:16px; }
+.score-ring { position:relative; width:72px; height:72px; flex-shrink:0; }
+.score-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:18px; font-weight:700; }
+.score-sub { font-size:9px; color:var(--muted); font-weight:400; }
+.score-details { flex:1; }
+.score-row { display:flex; justify-content:space-between; font-size:12px; padding:3px 0; border-bottom:1px solid var(--border); }
+.score-row:last-child { border-bottom:none; }
+
+/* ── Report ─────────────────────────────────────────────────────── */
+.report-body { font-size:13px; line-height:1.75; color:var(--text); max-height:460px; overflow-y:auto; }
+.report-body h2 { color:var(--accent); font-size:15px; margin:16px 0 6px; border-bottom:1px solid var(--border); padding-bottom:4px; }
+.report-body h3 { color:var(--purple); font-size:13px; margin:12px 0 4px; }
+.report-body p { margin-bottom:8px; }
+.report-body ul { margin:4px 0 8px 18px; }
+.report-body li { margin-bottom:3px; }
+
+/* ── Export bar ─────────────────────────────────────────────────────── */
+.export-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.share-box { display:flex; gap:6px; align-items:center; margin-top:8px; }
+.share-input { font-size:11px; padding:5px 8px; }
+
+/* ── Follow-up ─────────────────────────────────────────────────────── */
+.followup-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.chip { background:var(--surface2); border:1px solid var(--border); border-radius:20px; padding:4px 10px; font-size:11px; color:var(--muted); cursor:pointer; transition:all .15s; }
+.chip:hover { border-color:var(--accent); color:var(--accent); }
+.followup-answer { background:var(--surface2); border-radius:8px; padding:12px; font-size:13px; line-height:1.7; color:var(--text); margin-top:10px; display:none; }
+
+/* ── Comparison ─────────────────────────────────────────────────────── */
+.compare-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.compare-side { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px; }
+.compare-label { font-size:11px; color:var(--muted); margin-bottom:6px; }
+
+/* ── Fact-check ─────────────────────────────────────────────────────── */
+.fc-stat { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:600; margin-right:6px; }
+.fc-high { background:rgba(248,81,73,.15); color:var(--red); }
+.fc-med  { background:rgba(210,153,34,.15); color:var(--amber); }
+.fc-low  { background:rgba(63,185,80,.15); color:var(--green); }
+.fc-list { font-size:11px; color:var(--muted); background:var(--surface2); border-radius:6px; padding:10px; max-height:140px; overflow-y:auto; white-space:pre-wrap; margin-top:8px; line-height:1.7; }
+
+/* ── Misc ─────────────────────────────────────────────────────── */
+.badge { font-size:10px; padding:2px 8px; border-radius:10px; background:var(--surface2); border:1px solid var(--border); color:var(--muted); }
+.empty { text-align:center; padding:32px; color:var(--muted); font-size:12px; }
+.empty-icon { font-size:28px; margin-bottom:6px; }
+.row { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+.progress-bar { height:4px; background:var(--border); border-radius:2px; margin-top:6px; overflow:hidden; }
+.progress-fill { height:100%; background:var(--accent); border-radius:2px; transition:width 1s ease; width:0%; }
+.tag { font-size:10px; padding:2px 7px; border-radius:10px; background:var(--surface3); color:var(--muted); }
+.divider { border:none; border-top:1px solid var(--border); margin:10px 0; }
+.theme-btn { font-size:16px; background:none; border:none; cursor:pointer; color:var(--muted); padding:4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:18px">🤖</span>
+  <h1>AI Research Agent</h1>
+  <span class="badge">Research Agent V1</span>
+  <div class="header-right">
+    <button class="theme-btn" onclick="toggleTheme()" title="Toggle theme" id="theme-btn">🌙</button>
+    <select id="max-iter" style="font-size:11px">
+      <option value="2">2 iterations</option>
+      <option value="3" selected>3 iterations</option>
+      <option value="5">5 iterations</option>
+    </select>
+    <button class="btn-primary" id="start-btn" onclick="startResearch()">▶ Research</button>
+    <span id="status-text" style="font-size:11px;color:var(--muted)"></span>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- ── Sidebar: Session History ── -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-title">Session History</div>
+    </div>
+    <div id="sessions-list">
+      <div class="no-sessions">No past sessions yet.<br>Run a research task to save it.</div>
+    </div>
+  </div>
+
+  <!-- ── Main content ── -->
+  <div class="main">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('research')">🔬 Research</div>
+      <div class="tab" onclick="switchTab('compare')">⚖️ Compare</div>
+      <div class="tab" onclick="switchTab('report')">📄 Report</div>
+      <div class="tab" onclick="switchTab('followup')">💡 Follow-up</div>
+      <div class="tab" onclick="switchTab('factcheck')">🔎 Fact-check</div>
+      <div class="tab" onclick="switchTab('export')">⬇ Export</div>
+    </div>
+
+    <!-- ═══ TAB: Research ═══ -->
+    <div class="tab-panel active" id="panel-research">
+
+      <!-- Task input -->
+      <div class="card">
+        <div class="card-header">Research Task</div>
+        <div class="card-body">
+          <textarea id="task-input" placeholder="e.g. Research and analyze EV market trends in India for 2024-2025"></textarea>
+        </div>
+      </div>
+
+      <!-- Pipeline -->
+      <div class="card">
+        <div class="card-header">
+          Agent Pipeline
+          <span id="loop-badge" class="tag" style="display:none">🔁 Self-correcting...</span>
+        </div>
+        <div class="card-body">
+          <div class="pipeline">
+            <div class="stage" id="s-planner"><div class="stage-dot">🧠</div><div class="stage-label">Planner</div></div>
+            <div class="stage-conn"></div>
+            <div class="stage" id="s-researcher"><div class="stage-dot">🔍</div><div class="stage-label">Researcher</div></div>
+            <div class="stage-conn"></div>
+            <div class="stage" id="s-critic"><div class="stage-dot">🧐</div><div class="stage-label">Critic</div></div>
+            <div class="stage-conn"></div>
+            <div class="stage" id="s-writer"><div class="stage-dot">✍️</div><div class="stage-label">Writer</div></div>
+            <div class="stage-conn"></div>
+            <div class="stage" id="s-fact_checker"><div class="stage-dot">🔎</div><div class="stage-label">Fact-check</div></div>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+          <div id="subtasks-area" style="display:none;margin-top:10px">
+            <div style="font-size:11px;color:var(--muted);margin-bottom:5px">Subtasks:</div>
+            <div class="followup-chips" id="subtask-chips"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-col: thoughts + score -->
+      <div style="display:grid;grid-template-columns:1fr 240px;gap:14px">
+        <div class="card">
+          <div class="card-header">
+            Agent Thinking
+            <span id="thought-count" style="font-size:10px;color:var(--muted)">0 steps</span>
+          </div>
+          <div class="card-body">
+            <div class="thoughts" id="thoughts-feed">
+              <div class="empty"><div class="empty-icon">💭</div>Agent thoughts stream here...</div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">Quality Score</div>
+          <div class="card-body" id="score-panel">
+            <div class="empty" style="padding:20px 0"><div class="empty-icon">📊</div>Awaiting critic...</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ═══ TAB: Compare ═══ -->
+    <div class="tab-panel" id="panel-compare">
+      <div class="card">
+        <div class="card-header">Comparison Mode — Research Two Topics Side by Side</div>
+        <div class="card-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px">
+            <div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Topic A</div>
+              <textarea id="compare-a" placeholder="e.g. Electric vehicles market trends" style="min-height:60px"></textarea>
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Topic B</div>
+              <textarea id="compare-b" placeholder="e.g. Hydrogen fuel cell vehicles market trends" style="min-height:60px"></textarea>
+            </div>
+          </div>
+          <button class="btn-primary" onclick="startComparison()">⚖️ Compare Both</button>
+          <span id="compare-status" style="font-size:11px;color:var(--muted);margin-left:10px"></span>
+        </div>
+      </div>
+      <div class="compare-grid" id="compare-results" style="display:none">
+        <div class="compare-side">
+          <div class="compare-label" id="compare-label-a">Topic A</div>
+          <div class="report-body" id="compare-report-a" style="max-height:400px"></div>
+        </div>
+        <div class="compare-side">
+          <div class="compare-label" id="compare-label-b">Topic B</div>
+          <div class="report-body" id="compare-report-b" style="max-height:400px"></div>
+        </div>
+      </div>
+      <div class="card" id="compare-chart-card" style="display:none;margin-top:14px">
+        <div class="card-header">Score Comparison</div>
+        <div class="card-body"><canvas id="compare-chart" height="80"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ═══ TAB: Report ═══ -->
+    <div class="tab-panel" id="panel-report">
+      <div class="card" id="report-card">
+        <div class="card-header">
+          Final Report
+          <div class="row" style="margin:0;gap:6px">
+            <button class="btn-icon btn-sm" onclick="copyMarkdown()" title="Copy markdown">📋 Copy MD</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="report-body" id="report-output">
+            <div class="empty"><div class="empty-icon">📄</div>Report appears here after research completes.</div>
+          </div>
+        </div>
+      </div>
+      <!-- Score chart -->
+      <div class="card" id="chart-card" style="display:none">
+        <div class="card-header">Research Quality Over Iterations</div>
+        <div class="card-body"><canvas id="quality-chart" height="80"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ═══ TAB: Follow-up ═══ -->
+    <div class="tab-panel" id="panel-followup">
+      <div class="card">
+        <div class="card-header">Suggested Follow-up Questions</div>
+        <div class="card-body">
+          <div class="followup-chips" id="followup-chips">
+            <div class="empty" style="width:100%"><div class="empty-icon">💡</div>Questions appear after research completes.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">Ask a Custom Question</div>
+        <div class="card-body">
+          <div style="display:flex;gap:8px">
+            <input type="text" id="custom-question" placeholder="Ask anything about the research topic...">
+            <button class="btn-primary btn-sm" onclick="askFollowup(document.getElementById('custom-question').value)">Ask</button>
+          </div>
+          <div class="followup-answer" id="followup-answer"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ TAB: Fact-check ═══ -->
+    <div class="tab-panel" id="panel-factcheck">
+      <div class="card">
+        <div class="card-header">Fact-Check Results</div>
+        <div class="card-body" id="fc-body">
+          <div class="empty"><div class="empty-icon">🔎</div>Fact-check results appear after research completes.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ TAB: Export ═══ -->
+    <div class="tab-panel" id="panel-export">
+      <div class="card">
+        <div class="card-header">Export Report</div>
+        <div class="card-body">
+          <div class="export-bar">
+            <button class="btn-ghost" id="btn-pdf" onclick="doExport('pdf')" disabled>📄 PDF</button>
+            <button class="btn-ghost" id="btn-docx" onclick="doExport('docx')" disabled>📝 Word (.docx)</button>
+            <button class="btn-ghost" id="btn-pptx" onclick="doExport('pptx')" disabled>📊 PowerPoint</button>
+            <button class="btn-ghost" id="btn-md" onclick="doExport('md')" disabled>📋 Markdown</button>
+          </div>
+          <hr class="divider">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Share Report</div>
+          <button class="btn-ghost btn-sm" id="btn-share" onclick="shareReport()" disabled>🔗 Generate Share Link</button>
+          <div class="share-box" id="share-box" style="display:none">
+            <input type="text" class="share-input" id="share-url" readonly style="flex:1">
+            <button class="btn-ghost btn-sm" onclick="copyShare()">Copy</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">Install Extra Dependencies (first time only)</div>
+        <div class="card-body" style="font-size:12px;color:var(--muted)">
+          <p>Word + PowerPoint export require:</p>
+          <pre style="background:var(--surface2);padding:8px;border-radius:6px;margin-top:6px;font-size:11px">pip install python-docx python-pptx</pre>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /.main -->
+</div><!-- /.app -->
+
+<script>
+// ── State ────────────────────────────────────────────────────────
+let currentJobId = null;
+let thoughtCount = 0;
+let reportData = null;
+let qualityScores = [];
+let compareJobA = null, compareJobB = null;
+const STAGES = ['planner','researcher','critic','writer','fact_checker'];
+const PROGRESS_MAP = {planner:10,researcher:35,critic:55,writer:75,fact_checker:90};
+
+// ── Theme ────────────────────────────────────────────────────────
+function toggleTheme() {
+  const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('theme-btn').textContent = t === 'dark' ? '🌙' : '☀️';
+}
+
+// ── Tabs ────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['research','compare','report','followup','factcheck','export'][i] === name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+}
+
+// ── Pipeline ────────────────────────────────────────────────────────
+function setStage(name, state) {
+  STAGES.forEach(s => { const el = document.getElementById('s-'+s); if(el) el.className = 'stage' + (s===name?' '+state:''); });
+  const p = PROGRESS_MAP[name] || 0;
+  document.getElementById('progress').style.width = p + '%';
+}
+
+// ── Thought classifier ────────────────────────────────────────────────────────
+function classifyThought(t) {
+  if (t.includes('Planner') || t.includes('📋')) return 'planner';
+  if (t.includes('Researcher') || t.includes('🔍') || t.includes('🌐')) return 'researcher';
+  if (t.includes('Critic') || t.includes('📊')) return 'critic';
+  if (t.includes('Writer') || t.includes('✍️')) return 'writer';
+  if (t.includes('Fact-check') || t.includes('🔎')) return 'fact_checker';
+  return '';
+}
+
+function addThought(text) {
+  const feed = document.getElementById('thoughts-feed');
+  if (thoughtCount === 0) feed.innerHTML = '';
+  const d = document.createElement('div');
+  d.className = 'thought ' + classifyThought(text);
+  d.textContent = text;
+  feed.appendChild(d);
+  feed.scrollTop = feed.scrollHeight;
+  thoughtCount++;
+  document.getElementById('thought-count').textContent = thoughtCount + ' steps';
+
+  // Update pipeline stage
+  if (text.includes('Planner:')) setStage('planner','active');
+  if (text.includes('planning_done') || text.includes('Subtasks:')) setStage('planner','done');
+  if (text.includes('Researcher [')) setStage('researcher','active');
+  if (text.includes('research_done')) setStage('researcher','done');
+  if (text.includes('Critic:')) setStage('critic','active');
+  if (text.includes('❌ RETRY')) { setStage('critic','retry'); document.getElementById('loop-badge').style.display='inline'; }
+  if (text.includes('✅ PASS')) { setStage('critic','done'); document.getElementById('loop-badge').style.display='none'; }
+  if (text.includes('Writer:')) setStage('writer','active');
+  if (text.includes('report compiled')) setStage('writer','done');
+  if (text.includes('Fact-check')) setStage('fact_checker','active');
+}
+
+// ── Score panel ────────────────────────────────────────────────────────
+function renderScore(score, iterations, feedback) {
+  qualityScores.push(score);
+  const col = score>=.75 ? 'var(--green)' : score>=.5 ? 'var(--amber)' : 'var(--red)';
+  const circ = 2*Math.PI*28;
+  const offset = circ - score*circ;
+  document.getElementById('score-panel').innerHTML = `
+    <div class="score-wrap">
+      <div class="score-ring">
+        <svg width="72" height="72" viewBox="0 0 72 72">
+          <circle cx="36" cy="36" r="28" fill="none" stroke="var(--border)" stroke-width="5"/>
+          <circle cx="36" cy="36" r="28" fill="none" stroke="${col}" stroke-width="5"
+            stroke-dasharray="${circ}" stroke-dashoffset="${offset}" stroke-linecap="round"
+            transform="rotate(-90 36 36)" style="transition:stroke-dashoffset 1s ease"/>
+        </svg>
+        <div class="score-text">${score.toFixed(2)}<span class="score-sub">/1.0</span></div>
+      </div>
+      <div class="score-details">
+        <div class="score-row"><span>Iterations</span><span>${iterations}</span></div>
+        <div class="score-row"><span>Decision</span><span style="color:${col}">${score>=.75?'✅ Pass':'🔁 Retry'}</span></div>
+        <div class="score-row" style="font-size:10px;color:var(--muted2);flex-direction:column;align-items:flex-start;gap:2px">
+          <span>${feedback||''}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ── Report render ────────────────────────────────────────────────────────
+function renderMarkdown(md) {
+  return md
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^# (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^\- (.+)$/gm,'<li>$1</li>')
+    .replace(/(<li>[\s\S]*?<\/li>)/g,'<ul>$1</ul>')
+    .split('\n\n').map(p=>p.startsWith('<')?p:`<p>${p}</p>`).join('');
+}
+
+function showReport(text) {
+  document.getElementById('report-output').innerHTML = renderMarkdown(text);
+  document.getElementById('chart-card').style.display = 'block';
+  drawQualityChart();
+}
+
+function drawQualityChart() {
+  const ctx = document.getElementById('quality-chart').getContext('2d');
+  if (window._qChart) window._qChart.destroy();
+  window._qChart = new Chart(ctx, {
+    type:'line',
+    data:{ labels: qualityScores.map((_,i)=>`Iter ${i+1}`),
+           datasets:[{label:'Quality Score',data:qualityScores,
+             borderColor:'#58a6ff',backgroundColor:'rgba(88,166,255,.1)',
+             tension:.3,fill:true,pointBackgroundColor:'#58a6ff'}] },
+    options:{ responsive:true, plugins:{legend:{display:false}},
+      scales:{ y:{min:0,max:1,grid:{color:'rgba(255,255,255,.05)'}},
+               x:{grid:{color:'rgba(255,255,255,.05)'}} } }
+  });
+}
+
+// ── Follow-up ────────────────────────────────────────────────────────
+function renderFollowup(questions) {
+  const el = document.getElementById('followup-chips');
+  if (!questions.length) return;
+  el.innerHTML = questions.map(q=>`<span class="chip" onclick="askFollowup('${q.replace(/'/g,"&#39;")}')">${q}</span>`).join('');
+}
+
+async function askFollowup(q) {
+  if (!currentJobId || !q) return;
+  document.getElementById('custom-question').value = q;
+  const ans = document.getElementById('followup-answer');
+  ans.style.display = 'block';
+  ans.textContent = '⏳ Thinking...';
+  const res = await fetch(`/api/research/${currentJobId}/followup`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question:q})
+  });
+  const d = await res.json();
+  ans.innerHTML = `<strong style="font-size:12px;color:var(--accent)">${q}</strong><br><br>${(d.answer||'').replace(/\n/g,'<br>')}`;
+}
+
+// ── Fact-check ────────────────────────────────────────────────────────
+function renderFactCheck(stats, issues) {
+  const el = document.getElementById('fc-body');
+  if (!stats || stats.total === 0) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">✅</div>No issues found! Report passed fact-check.</div>';
+    return;
+  }
+  el.innerHTML = `
+    <div style="margin-bottom:10px">
+      <span class="fc-stat fc-high">🔴 ${stats.high} High</span>
+      <span class="fc-stat fc-med">🟡 ${stats.medium} Medium</span>
+      <span class="fc-stat fc-low">🟢 ${stats.low} Low</span>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:4px">${stats.total} issues patched in the final report.</div>
+    ${issues ? `<div class="fc-list">${issues}</div>` : ''}`;
+}
+
+// ── Export ────────────────────────────────────────────────────────
+async function doExport(type) {
+  if (!currentJobId) return;
+  const btn = document.getElementById('btn-' + type);
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳...';
+  try {
+    const method = type === 'md' ? 'GET' : 'POST';
+    const url = type === 'md'
+      ? `/api/research/${currentJobId}/markdown`
+      : `/api/research/${currentJobId}/export-${type}`;
+    const res = await fetch(url, {method});
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const ext = {pdf:'pdf',docx:'docx',pptx:'pptx',md:'md'}[type];
+    a.download = `report.${ext}`;
+    a.click();
+  } catch(e) { alert('Export failed: ' + e.message); }
+  btn.disabled = false; btn.textContent = orig;
+}
+
+async function shareReport() {
+  if (!currentJobId) return;
+  const res = await fetch(`/api/research/${currentJobId}/share`,{method:'POST'});
+  const d = await res.json();
+  document.getElementById('share-box').style.display = 'flex';
+  document.getElementById('share-url').value = window.location.origin + d.url;
+}
+
+function copyShare() {
+  const v = document.getElementById('share-url').value;
+  navigator.clipboard.writeText(v).then(() => alert('Link copied!'));
+}
+
+function copyMarkdown() {
+  if (!reportData) return;
+  navigator.clipboard.writeText(reportData.final_report || '').then(() => alert('Markdown copied!'));
+}
+
+function enableExports() {
+  ['pdf','docx','pptx','md'].forEach(t => document.getElementById('btn-' + t).disabled = false);
+  document.getElementById('btn-share').disabled = false;
+}
+
+// ── Session history ────────────────────────────────────────────────────────
+async function loadSessions() {
+  const res = await fetch('/api/sessions');
+  const sessions = await res.json();
+  const el = document.getElementById('sessions-list');
+  if (!sessions.length) { el.innerHTML = '<div class="no-sessions">No past sessions yet.<br>Run a research task to save it.</div>'; return; }
+  el.innerHTML = sessions.map(s => `
+    <div class="session-item" onclick="loadSession('${s.id}')">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.task}</div>
+        <div style="font-size:10px;color:var(--muted2)">${new Date(s.created_at).toLocaleDateString()}</div>
+      </div>
+      <span class="session-score">${(s.critic_score||0).toFixed(2)}</span>
+      <span class="session-delete" onclick="event.stopPropagation();delSession('${s.id}')">✕</span>
+    </div>`).join('');
+}
+
+async function loadSession(sid) {
+  const res = await fetch(`/api/sessions/${sid}`);
+  const s = await res.json();
+  if (s.error) return;
+  document.getElementById('task-input').value = s.task;
+  document.getElementById('report-output').innerHTML = renderMarkdown(s.final_report || '');
+  renderFactCheck(s.fact_check_stats, '');
+  renderFollowup(s.followup_questions || []);
+  renderScore(s.critic_score || 0, s.iterations || 0, '');
+  switchTab('report');
+}
+
+async function delSession(sid) {
+  await fetch(`/api/sessions/${sid}`,{method:'DELETE'});
+  loadSessions();
+}
+
+// ── Main research flow ────────────────────────────────────────────────────────
+async function startResearch() {
+  const task = document.getElementById('task-input').value.trim();
+  if (!task) return alert('Enter a research task first.');
+
+  thoughtCount = 0; qualityScores = []; reportData = null; currentJobId = null;
+  document.getElementById('thoughts-feed').innerHTML = '<div class="empty" style="padding:16px"><div class="empty-icon">⏳</div>Connecting...</div>';
+  document.getElementById('score-panel').innerHTML = '<div class="empty" style="padding:20px 0"><div class="empty-icon">📊</div>Awaiting critic...</div>';
+  document.getElementById('report-output').innerHTML = '<div class="empty"><div class="empty-icon">📄</div>Report appears after research...</div>';
+  document.getElementById('loop-badge').style.display = 'none';
+  document.getElementById('subtasks-area').style.display = 'none';
+  document.getElementById('progress').style.width = '0';
+  STAGES.forEach(s => { const el=document.getElementById('s-'+s); if(el) el.className='stage'; });
+  ['pdf','docx','pptx','md'].forEach(t => document.getElementById('btn-' + t).disabled = true);
+  document.getElementById('btn-share').disabled = true;
+
+  const btn = document.getElementById('start-btn');
+  btn.disabled = true;
+  document.getElementById('status-text').textContent = 'Running...';
+
+  const maxIter = document.getElementById('max-iter').value;
+  try {
+    const r = await fetch('/api/research/start',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({task, max_iterations:parseInt(maxIter)})
+    });
+    const {job_id} = await r.json();
+    currentJobId = job_id;
+
+    const es = new EventSource(`/api/research/${job_id}/stream`);
+    es.onmessage = e => {
+      const data = JSON.parse(e.data);
+      if (data.thought) addThought(data.thought);
+      if (data.subtasks?.length) {
+        document.getElementById('subtask-chips').innerHTML = data.subtasks.map(s=>`<span class="tag">${s}</span>`).join('');
+        document.getElementById('subtasks-area').style.display = 'block';
+      }
+      if (data.critic_score !== undefined) renderScore(data.critic_score, data.iteration, data.critic_feedback || '');
+      if (data.status === 'complete') {
+        es.close(); btn.disabled = false;
+        document.getElementById('status-text').textContent = '✅ Done';
+        document.getElementById('progress').style.width = '100%';
+        reportData = data;
+        showReport(data.final_report || '');
+        renderFactCheck(data.fact_check_stats, data.fact_check_issues);
+        renderFollowup(data.followup_questions || []);
+        enableExports();
+        loadSessions();
+        switchTab('report');
+      }
+      if (data.status === 'error') {
+        es.close(); btn.disabled = false;
+        document.getElementById('status-text').textContent = '❌ Error';
+        addThought('❌ ' + (data.error || 'Unknown error'));
+      }
+    };
+  } catch(e) {
+    btn.disabled = false;
+    document.getElementById('status-text').textContent = '❌ Failed';
+  }
+}
+
+// ── Comparison mode ────────────────────────────────────────────────────────
+async function startComparison() {
+  const a = document.getElementById('compare-a').value.trim();
+  const b = document.getElementById('compare-b').value.trim();
+  if (!a || !b) return alert('Enter both topics.');
+
+  document.getElementById('compare-status').textContent = 'Researching both topics...';
+  document.getElementById('compare-results').style.display = 'none';
+  document.getElementById('compare-chart-card').style.display = 'none';
+
+  const maxIter = document.getElementById('max-iter').value;
+  const res = await fetch('/api/research/start',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({task:a, compare_task:b, max_iterations:parseInt(maxIter)})
+  });
+  const {job_id} = await res.json();
+  currentJobId = job_id;
+
+  const es = new EventSource(`/api/research/${job_id}/stream`);
+  let scoreA = 0, scoreB = 0;
+
+  es.onmessage = async e => {
+    const data = JSON.parse(e.data);
+    if (data.status === 'complete') {
+      es.close();
+      scoreA = data.critic_score;
+      document.getElementById('compare-label-a').textContent = a;
+      document.getElementById('compare-report-a').innerHTML = renderMarkdown(data.final_report || '');
+      reportData = data;
+      enableExports();
+
+      // Wait for comparison job
+      if (data.compare_job_id) {
+        document.getElementById('compare-status').textContent = 'Waiting for Topic B...';
+        pollCompareJob(data.compare_job_id, b, scoreA);
+      }
+    }
+    if (data.status === 'error') { es.close(); document.getElementById('compare-status').textContent = '❌ Error on Topic A'; }
+  };
+}
+
+async function pollCompareJob(jobId, label, scoreA) {
+  const es2 = new EventSource(`/api/research/${jobId}/stream`);
+  es2.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.status === 'complete') {
+      es2.close();
+      document.getElementById('compare-label-b').textContent = label;
+      document.getElementById('compare-report-b').innerHTML = renderMarkdown(d.final_report || '');
+      document.getElementById('compare-results').style.display = 'grid';
+      document.getElementById('compare-status').textContent = '✅ Comparison ready';
+      drawCompareChart(
+        document.getElementById('compare-a').value,
+        document.getElementById('compare-b').value,
+        scoreA, d.critic_score
+      );
+    }
+    if (d.status === 'error') { es2.close(); document.getElementById('compare-status').textContent = '❌ Error on Topic B'; }
+  };
+}
+
+function drawCompareChart(labelA, labelB, scoreA, scoreB) {
+  document.getElementById('compare-chart-card').style.display = 'block';
+  const ctx = document.getElementById('compare-chart').getContext('2d');
+  if (window._cChart) window._cChart.destroy();
+  window._cChart = new Chart(ctx, {
+    type:'bar',
+    data:{ labels:[labelA.slice(0,30), labelB.slice(0,30)],
+           datasets:[{label:'Quality Score',data:[scoreA,scoreB],
+             backgroundColor:['rgba(88,166,255,.7)','rgba(63,185,80,.7)'],
+             borderColor:['#58a6ff','#3fb950'],borderWidth:1}] },
+    options:{ responsive:true, plugins:{legend:{display:false}},
+      scales:{ y:{min:0,max:1,grid:{color:'rgba(255,255,255,.05)'}},
+               x:{grid:{display:false}} } }
+  });
+}
+
+// ── Init ────────────────────────────────────────────────────────
+loadSessions();
+</script>
+</body>
+</html>
