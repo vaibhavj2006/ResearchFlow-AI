@@ -113,7 +113,3 @@ railway up
 ## Resume Bullet
 
 > Architected a self-correcting multi-agent research system using **LangGraph** and **Groq (Llama-3.3-70B)** with a Planner–Researcher–Critic–Writer pipeline; implemented quality-gated self-correction loop reducing output vagueness by iterative critic feedback, integrated **ChromaDB** vector search for semantic memory across sessions, and deployed on Render with a streaming SSE frontend.
-
-## License
-
-MIT
